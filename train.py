@@ -11,8 +11,8 @@ import torch
 from pytorch_lightning.callbacks import ModelCheckpoint
 from pytorch_lightning.loggers import CSVLogger, WandbLogger
 
-from retmf.data import (build_vocab, holdout_recent, make_loader, read_gtrends, read_split,
-                        sales_scale, visuelle2_dataset, visuelle_dataset)
+from retmf.data import (build_vocab, calibration_split, holdout_recent, make_loader, read_gtrends,
+                        read_split, sales_scale, visuelle2_dataset, visuelle_dataset)
 from retmf.model import OUTPUT_LEN, PRESETS, ReTMF, save_checkpoint
 
 os.environ.setdefault('TOKENIZERS_PARALLELISM', 'false')
@@ -23,6 +23,13 @@ def main(args):
     train_df = read_split(args.data_dir, args.dataset, 'train')
     test_df = read_split(args.data_dir, args.dataset, 'test')
     gtrends = read_gtrends(args.data_dir, args.dataset)
+
+    # Calibration checkpoints (Section 4.6): the most recently released 20% of the training
+    # products are excluded from training, so that the ordering rules can be calibrated on them.
+    if args.holdout_calibration:
+        train_df, calib_df = calibration_split(train_df)
+        print(f'calibration holdout: {calib_df["external_code"].nunique()} products excluded from '
+              f'training, {train_df["external_code"].nunique()} remain')
 
     # Checkpoint selection monitors the test split, as in the GTM-Transformer protocol used
     # by the paper. With --val_split, the most recently released share of the training
@@ -60,7 +67,8 @@ def main(args):
     )
     model = ReTMF(**config, vocab=vocab)
 
-    run_name = f'{args.dataset}_in{args.trend_len}_seed{args.seed}' + ('_val' if args.val_split else '')
+    suffix = ('_calib' if args.holdout_calibration else '') + ('_val' if args.val_split else '')
+    run_name = f'{args.dataset}_in{args.trend_len}_seed{args.seed}{suffix}'
     # The epoch with the lowest validation MAE is kept.
     checkpoint = ModelCheckpoint(dirpath=os.path.join(args.log_dir, run_name), filename='{epoch}',
                                  monitor='val_mae', mode='min', save_top_k=1)
@@ -76,11 +84,12 @@ def main(args):
                 val_dataloaders=make_loader(val_set, args.dataset, train=False))
 
     best = torch.load(checkpoint.best_model_path, map_location='cpu', weights_only=False)
-    out = args.out or os.path.join('checkpoints_retrained', f'{args.dataset}_in{args.trend_len}',
+    out = args.out or os.path.join('checkpoints_retrained', f'{args.dataset}_in{args.trend_len}{suffix}',
                                    f'seed{args.seed}.pth')
     os.makedirs(os.path.dirname(out) or '.', exist_ok=True)
     save_checkpoint(out, best['state_dict'], args.dataset, config,
-                    meta=dict(seed=args.seed, epoch=int(best['epoch']), val_split=args.val_split))
+                    meta=dict(seed=args.seed, epoch=int(best['epoch']), val_split=args.val_split,
+                              holdout_calibration=args.holdout_calibration))
     print(f'best val_mae {float(checkpoint.best_model_score):.3f} at epoch {best["epoch"]}; saved {out}')
 
 
@@ -96,6 +105,9 @@ if __name__ == '__main__':
     parser.add_argument('--val_split', type=float, default=0.0,
                         help='share of the most recently released training products to hold out '
                              'for checkpoint selection; 0 monitors the test split as in the paper')
+    parser.add_argument('--holdout_calibration', action='store_true',
+                        help='exclude the most recently released 20%% of the training products from '
+                             'training, as for the calibration checkpoints of Section 4.6')
     parser.add_argument('--num_layers', type=int, default=None, help='default: paper preset')
     parser.add_argument('--num_heads', type=int, default=None, help='default: paper preset')
     parser.add_argument('--ff_mult', type=int, default=None, help='default: paper preset')

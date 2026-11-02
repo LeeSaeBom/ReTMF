@@ -52,6 +52,15 @@ def holdout_recent(df, frac):
     return df[~mask].reset_index(drop=True), df[mask].reset_index(drop=True)
 
 
+def calibration_split(df, frac=0.2):
+    """Splits a training table into (train, calibration): the calibration part holds the products
+    released on or after the (1 - frac) quantile of the release dates. On VISUELLE this is the
+    most recent 20%, 1,020 products released from 2019-03-14 on, which the calibration
+    checkpoints of the paper never saw (see decision.py)."""
+    mask = df['release_date'] >= df['release_date'].quantile(1 - frac)
+    return df[~mask].reset_index(drop=True), df[mask].reset_index(drop=True)
+
+
 def build_vocab(*frames):
     """Sorted category, color and fabric names; the index of a name is its position."""
     return tuple(sorted(set().union(*(set(f[col]) for f in frames))) for col in ATTRIBUTES)

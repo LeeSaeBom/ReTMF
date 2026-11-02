@@ -48,8 +48,6 @@ class TimeDistributed(nn.Module):
         self.module = module
 
     def forward(self, x):
-        if x.dim() <= 2:
-            return self.module(x)
         y = self.module(x.contiguous().view(-1, x.size(-1)))
         return y.contiguous().view(x.size(0), -1, y.size(-1))
 

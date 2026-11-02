@@ -1,21 +1,23 @@
-"""Evaluate ReTMF checkpoints on the test split, per checkpoint and as an ensemble.
+"""Evaluate ReTMF checkpoints, per checkpoint and as an ensemble.
 
 Example:
     python evaluate.py --dataset visuelle --ckpt checkpoints/visuelle_in52
+    python evaluate.py --dataset visuelle --ckpt checkpoints/visuelle_in52_calib --split calibration --output calib.csv
 
-MAE and WAPE are computed on sales in units over all test items and forecast weeks. The
-ensemble averages the forecasts of all checkpoints given.
+MAE and WAPE are computed on sales in units over all items of the split and all forecast weeks.
+The ensemble averages the forecasts of all checkpoints given. --split test is the test split;
+--split calibration is the most recently released 20% of the training products, which the
+calibration checkpoints never saw (see decision.py).
 """
 import argparse
 import glob
 import os
 
 import numpy as np
-import pandas as pd
 import torch
 
-from retmf.data import (build_vocab, make_loader, read_gtrends, read_split, sales_scale,
-                        visuelle2_dataset, visuelle_dataset)
+from retmf.data import (build_vocab, calibration_split, make_loader, read_gtrends, read_split,
+                        sales_scale, visuelle2_dataset, visuelle_dataset)
 from retmf.model import load_checkpoint
 
 os.environ.setdefault('TOKENIZERS_PARALLELISM', 'false')
@@ -48,18 +50,22 @@ def main(args):
         raise ValueError('all checkpoints must belong to --dataset and share the trend length')
     trend_len = trend_len.pop()
 
-    test_df = read_split(args.data_dir, args.dataset, 'test')
+    if args.split == 'test':
+        df = read_split(args.data_dir, args.dataset, 'test')
+    else:
+        df = calibration_split(read_split(args.data_dir, args.dataset, 'train'))[1]
+    print(f'{args.split} split: {len(df)} rows, {df["external_code"].nunique()} products')
     gtrends = read_gtrends(args.data_dir, args.dataset)
     vocab = None
     if args.dataset == 'visuelle':
-        vocab = build_vocab(test_df)
-        test_set = visuelle_dataset(test_df, gtrends, args.emb_dir, vocab, trend_len)
+        vocab = build_vocab(df)
+        dataset = visuelle_dataset(df, gtrends, args.emb_dir, vocab, trend_len)
     else:
-        test_set = visuelle2_dataset(test_df, gtrends, args.emb_dir, trend_len)
-    loader = make_loader(test_set, args.dataset, train=False)
+        dataset = visuelle2_dataset(df, gtrends, args.emb_dir, trend_len)
+    loader = make_loader(dataset, args.dataset, train=False)
     scale = sales_scale(args.data_dir, args.dataset)
     horizon = headers[0]['config']['output_len']
-    gt = test_set.tensors[0][:, :horizon].numpy().astype(np.float64) * scale
+    gt = dataset.tensors[0][:, :horizon].numpy().astype(np.float64) * scale
 
     forecasts = []
     print(f'{"checkpoint":<34}{"seed":>6}{"MAE":>10}{"WAPE":>9}')
@@ -78,8 +84,8 @@ def main(args):
 
     if args.output:
         keys = ['external_code'] + (['retail'] if args.dataset == 'visuelle2' else [])
-        rows = test_df[keys].loc[test_df.index.repeat(horizon)].reset_index(drop=True)
-        rows['week'] = np.tile(np.arange(1, horizon + 1), len(test_df))
+        rows = df[keys].loc[df.index.repeat(horizon)].reset_index(drop=True)
+        rows['week'] = np.tile(np.arange(1, horizon + 1), len(df))
         rows['sales'] = gt.reshape(-1)
         rows['forecast'] = np.mean(forecasts, axis=0).reshape(-1)
         for path, pred in zip(paths, forecasts):
@@ -92,10 +98,11 @@ if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument('--dataset', choices=['visuelle', 'visuelle2'], default='visuelle')
     parser.add_argument('--ckpt', required=True, help='checkpoint file or directory of checkpoints')
+    parser.add_argument('--split', choices=['test', 'calibration'], default='test')
     parser.add_argument('--data_dir', default=None, help='default: data/<dataset>')
     parser.add_argument('--emb_dir', default=None, help='default: embeddings/<dataset>')
     parser.add_argument('--device', default='cuda' if torch.cuda.is_available() else 'cpu')
-    parser.add_argument('--output', default=None, help='optional CSV with the ensemble forecasts')
+    parser.add_argument('--output', default=None, help='optional CSV with the ensemble and per-checkpoint forecasts')
     args = parser.parse_args()
     args.data_dir = args.data_dir or os.path.join('data', args.dataset)
     args.emb_dir = args.emb_dir or os.path.join('embeddings', args.dataset)
