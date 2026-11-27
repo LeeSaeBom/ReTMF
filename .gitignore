@@ -10,3 +10,4 @@ wandb/
 checkpoints_retrained/
 *.ckpt
 *.csv
+checkpoints/

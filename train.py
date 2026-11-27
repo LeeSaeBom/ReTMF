@@ -24,14 +24,14 @@ def main(args):
     test_df = read_split(args.data_dir, args.dataset, 'test')
     gtrends = read_gtrends(args.data_dir, args.dataset)
 
-    # Calibration checkpoints (Section 4.6): the most recently released 20% of the training
+    # Calibration models (Section 4.6): the most recently released 20% of the training
     # products are excluded from training, so that the ordering rules can be calibrated on them.
     if args.holdout_calibration:
         train_df, calib_df = calibration_split(train_df)
         print(f'calibration holdout: {calib_df["external_code"].nunique()} products excluded from '
               f'training, {train_df["external_code"].nunique()} remain')
 
-    # Checkpoint selection monitors the test split, as in the GTM-Transformer protocol used
+    # Epoch selection monitors the test split, as in the GTM-Transformer protocol used
     # by the paper. With --val_split, the most recently released share of the training
     # products is held out instead and the test split is never seen during training.
     val_df = test_df
@@ -104,15 +104,15 @@ if __name__ == '__main__':
     parser.add_argument('--gpu', type=int, default=0)
     parser.add_argument('--val_split', type=float, default=0.0,
                         help='share of the most recently released training products to hold out '
-                             'for checkpoint selection; 0 monitors the test split as in the paper')
+                             'for epoch selection; 0 monitors the test split as in the paper')
     parser.add_argument('--holdout_calibration', action='store_true',
                         help='exclude the most recently released 20%% of the training products from '
-                             'training, as for the calibration checkpoints of Section 4.6')
+                             'training, as for the calibrated ordering rules of Section 4.6')
     parser.add_argument('--num_layers', type=int, default=None, help='default: paper preset')
     parser.add_argument('--num_heads', type=int, default=None, help='default: paper preset')
     parser.add_argument('--ff_mult', type=int, default=None, help='default: paper preset')
     parser.add_argument('--log_dir', default='logs')
-    parser.add_argument('--out', default=None, help='path of the release-format checkpoint')
+    parser.add_argument('--out', default=None, help='path of the saved weights (.pth)')
     parser.add_argument('--wandb_project', default=None, help='log to Weights & Biases instead of CSV')
     args = parser.parse_args()
     args.data_dir = args.data_dir or os.path.join('data', args.dataset)

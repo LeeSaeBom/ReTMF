@@ -307,14 +307,14 @@ class ReTMF(pl.LightningModule):
 
 
 def save_checkpoint(path, model_state, dataset, config, meta=None):
-    """Writes a release checkpoint: model config plus weights without the frozen BERT."""
+    """Writes a checkpoint: model config plus weights without the frozen BERT."""
     state = {k: v.detach().cpu() for k, v in model_state.items() if not k.startswith(FROZEN_PREFIX)}
     torch.save({'dataset': dataset, 'config': config, 'state_dict': state, 'meta': meta or {}}, path)
 
 
 def load_checkpoint(path, vocab=None, map_location='cpu'):
-    """Builds a ReTMF model from a release checkpoint. VISUELLE checkpoints need the vocabulary
-    for the in-model BERT (see retmf.data.build_vocab)."""
+    """Builds a ReTMF model from a checkpoint written by save_checkpoint. VISUELLE checkpoints
+    need the vocabulary for the in-model BERT (see retmf.data.build_vocab)."""
     ckpt = torch.load(path, map_location=map_location, weights_only=True)
     if (ckpt['dataset'] == 'visuelle') != (vocab is not None):
         raise ValueError('a vocabulary is required for VISUELLE checkpoints and only for them')

@@ -55,8 +55,8 @@ def holdout_recent(df, frac):
 def calibration_split(df, frac=0.2):
     """Splits a training table into (train, calibration): the calibration part holds the products
     released on or after the (1 - frac) quantile of the release dates. On VISUELLE this is the
-    most recent 20%, 1,020 products released from 2019-03-14 on, which the calibration
-    checkpoints of the paper never saw (see decision.py)."""
+    most recent 20%, 1,020 products released from 2019-03-14 on, which models trained with
+    --holdout_calibration never saw (see decision.py)."""
     mask = df['release_date'] >= df['release_date'].quantile(1 - frac)
     return df[~mask].reset_index(drop=True), df[mask].reset_index(drop=True)
 

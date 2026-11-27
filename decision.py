@@ -1,19 +1,19 @@
-"""Order quantities and newsvendor cost from the checkpoint forecasts (Section 4.6 of the paper).
+"""Order quantities and newsvendor cost from the forecasts of several models (Section 4.6 of the paper).
 
-For every product the order Q is a function of the checkpoints' forecasts of its total demand over
+For every product the order Q is a function of the models' forecasts of its total demand over
 the forecast horizon, and the realized cost is cu * max(D - Q, 0) + co * max(Q - D, 0) with co = 1
 and cu = CR / (1 - CR) for a critical ratio CR. The script reports, per CR, the cost index (the
-mean-order policy of the same checkpoints = 100) and the coverage (share of products whose demand
+mean-order policy of the same models = 100) and the coverage (share of products whose demand
 is at or below the order).
 
 Rules that need only the test forecasts:
-    mean order                  Q = mean of the checkpoint forecasts
-    raw seed quantile           Q = CR-quantile of the checkpoint forecasts
-    raw item-level normal       Q = mean + z_CR * sd of the checkpoint forecasts
-With --calibration (forecasts of the same checkpoints on the calibration products, the most
-recently released 20% of the training products that the calibration checkpoints never saw), the
-calibrated rules of the paper are fitted on the calibration products and applied to the test
-products:
+    mean order                  Q = mean of the model forecasts
+    raw seed quantile           Q = CR-quantile of the model forecasts
+    raw item-level normal       Q = mean + z_CR * sd of the model forecasts
+With --calibration (forecasts of the same models on the calibration products, the most
+recently released 20% of the training products, which models trained with --holdout_calibration
+never saw), the calibrated rules of the paper are fitted on the calibration products and applied
+to the test products:
     global multiplier           Q = a * mean
     global additive             Q = mean + k * mean(sd)
     conformal mean              Q = mean + conformal margin of the mean
@@ -21,9 +21,9 @@ products:
     recalibrated seed quantile  Q = b * CR-quantile
     conformal seed quantile     Q = CR-quantile + conformal margin of the quantile
 
-Example (Table 9 of the paper, VISUELLE with 52-week trends):
-    python evaluate.py --dataset visuelle --ckpt checkpoints/visuelle_in52_calib --output test.csv
-    python evaluate.py --dataset visuelle --ckpt checkpoints/visuelle_in52_calib --split calibration --output calib.csv
+Example (VISUELLE with 52-week trends, models trained with --holdout_calibration):
+    python evaluate.py --dataset visuelle --ckpt checkpoints_retrained/visuelle_in52_calib --output test.csv
+    python evaluate.py --dataset visuelle --ckpt checkpoints_retrained/visuelle_in52_calib --split calibration --output calib.csv
     python decision.py --forecasts test.csv --calibration calib.csv
 """
 import argparse
@@ -34,12 +34,12 @@ import pandas as pd
 
 
 def totals(path):
-    """Per-product totals over the horizon: demand (N,), checkpoint forecasts (S, N), column names."""
+    """Per-product totals over the horizon: demand (N,), model forecasts (S, N), column names."""
     df = pd.read_csv(path)
     keys = [c for c in ('external_code', 'retail') if c in df.columns]
     cols = [c for c in df.columns if c.startswith('forecast_')]
     if not cols:
-        raise ValueError(f'{path} has no forecast_<checkpoint> columns; write it with evaluate.py --output')
+        raise ValueError(f'{path} has no forecast_<model> columns; write it with evaluate.py --output')
     g = df.groupby(keys, sort=False)[['sales'] + cols].sum()
     return g['sales'].to_numpy(float), g[cols].to_numpy(float).T, cols
 
@@ -57,7 +57,7 @@ def fit(grid, order_of, demand, cr):
 
 def rules(cr, test, calib=None, calib_demand=None):
     """Order quantities of every rule for one critical ratio. `test` and `calib` hold the
-    checkpoint forecasts of the total demand, shape (checkpoints, products)."""
+    model forecasts of the total demand, shape (models, products)."""
     mean, sd, quantile = test.mean(0), test.std(0), np.quantile(test, cr, axis=0)
     out = {
         'mean order': mean,
@@ -88,8 +88,8 @@ def main(args):
     if args.calibration:
         calib_demand, calib, calib_cols = totals(args.calibration)
         if calib_cols != cols:
-            raise ValueError('the calibration file must hold the same checkpoints as the test file')
-    print(f'{len(cols)} checkpoints: ' + ', '.join(c[len("forecast_"):] for c in cols))
+            raise ValueError('the calibration file must hold the same models as the test file')
+    print(f'{len(cols)} models: ' + ', '.join(c[len("forecast_"):] for c in cols))
     print(f'{demand.size} test products' + (f', {calib_demand.size} calibration products' if args.calibration else ''))
     for cr in args.cr:
         orders = rules(cr, test, calib, calib_demand)
@@ -107,6 +107,6 @@ if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument('--forecasts', required=True, help='CSV written by evaluate.py --output on the test split')
     parser.add_argument('--calibration', default=None,
-                        help='CSV written by evaluate.py --split calibration --output with the same checkpoints')
+                        help='CSV written by evaluate.py --split calibration --output with the same models')
     parser.add_argument('--cr', type=float, nargs='+', default=[0.8, 0.9, 0.95], help='critical ratios')
     main(parser.parse_args())
