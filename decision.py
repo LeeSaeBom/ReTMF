@@ -22,8 +22,8 @@ to the test products:
     conformal seed quantile     Q = CR-quantile + conformal margin of the quantile
 
 Example (VISUELLE with 52-week trends, models trained with --holdout_calibration):
-    python evaluate.py --dataset visuelle --ckpt checkpoints_retrained/visuelle_in52_calib --output test.csv
-    python evaluate.py --dataset visuelle --ckpt checkpoints_retrained/visuelle_in52_calib --split calibration --output calib.csv
+    python evaluate.py --dataset visuelle --ckpt weights/visuelle_in52_calib --output test.csv
+    python evaluate.py --dataset visuelle --ckpt weights/visuelle_in52_calib --split calibration --output calib.csv
     python decision.py --forecasts test.csv --calibration calib.csv
 """
 import argparse

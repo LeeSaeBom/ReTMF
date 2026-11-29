@@ -1,8 +1,8 @@
 """Evaluate trained ReTMF models, one .pth file or a folder of them, per model and as an ensemble.
 
 Example:
-    python evaluate.py --dataset visuelle --ckpt checkpoints_retrained/visuelle_in52
-    python evaluate.py --dataset visuelle --ckpt checkpoints_retrained/visuelle_in52_calib --split calibration --output calib.csv
+    python evaluate.py --dataset visuelle --ckpt weights/visuelle_in52
+    python evaluate.py --dataset visuelle --ckpt weights/visuelle_in52_calib --split calibration --output calib.csv
 
 MAE and WAPE are computed on sales in units over all items of the split and all forecast weeks.
 The ensemble averages the forecasts of all models given. --split test is the test split;

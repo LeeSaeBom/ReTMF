@@ -84,7 +84,7 @@ def main(args):
                 val_dataloaders=make_loader(val_set, args.dataset, train=False))
 
     best = torch.load(checkpoint.best_model_path, map_location='cpu', weights_only=False)
-    out = args.out or os.path.join('checkpoints_retrained', f'{args.dataset}_in{args.trend_len}{suffix}',
+    out = args.out or os.path.join('weights', f'{args.dataset}_in{args.trend_len}{suffix}',
                                    f'seed{args.seed}.pth')
     os.makedirs(os.path.dirname(out) or '.', exist_ok=True)
     save_checkpoint(out, best['state_dict'], args.dataset, config,

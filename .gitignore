@@ -7,7 +7,6 @@ embeddings/
 logs/
 lightning_logs/
 wandb/
-checkpoints_retrained/
+weights/
 *.ckpt
 *.csv
-checkpoints/
